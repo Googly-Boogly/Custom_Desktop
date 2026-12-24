@@ -15,6 +15,13 @@ SECTIONS = (
     ("priorities", re.compile(r"priorit|top (3|three)|\bfocus\b", re.I)),
     ("schedule", re.compile(r"schedule|calendar|agenda|appointments", re.I)),
 )
+# A whole line, or the words before a colon, that is only a section name.
+LABEL = re.compile(
+    r"(?:(?:today['’]?s|tomorrow['’]?s|top(?: 3| three)?|key|main|confirmed|completed) )*"
+    r"(?:priorit(?:y|ies)|focus|schedule|calendar|agenda|appointments|accomplishments?|completed"
+    r"|done|wins?|next[ -]steps?|follow[ -]?ups?|tomorrow)(?: (?:for )?(?:today|tomorrow))?", re.I)
+_OTHER_LABEL = re.compile(r"[A-Z][\w'’-]*(?: [\w'’-]+){0,3}: ")
+INLINE = 7  # level of headings that are plain text rather than document headings
 MONTHS = {m: i for i, m in enumerate(
     "jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
 _MONTH_DAY = re.compile(
@@ -75,8 +82,12 @@ def blocks(text):
             t = inline(line)
             bold = re.fullmatch(r"\*\*[^*]+\*\*:?", line)
             named = len(t) < 60 and classify(t) and (t.endswith(":") or t.isupper())
-            if bold or named:
-                out.append(Block("heading", t.rstrip(":"), 7))
+            before, colon, after = t.partition(":")
+            if bold or named or LABEL.fullmatch(t):
+                out.append(Block("heading", t.rstrip(":"), INLINE))
+            elif colon and after.strip() and LABEL.fullmatch(before.strip()):
+                out.append(Block("heading", before.strip(), INLINE))
+                out.append(Block("para", after.strip()))
             elif t:
                 out.append(Block("para", t))
     return out
@@ -90,6 +101,8 @@ def sections(items):
             if k or b.level <= level:
                 key, level = k, b.level
                 continue
+        elif b.kind == "para" and level == INLINE and _OTHER_LABEL.match(b.text):
+            key = None  # "Another label: ..." starts something else
         if key:
             found.setdefault(key, []).append(b)
     return found
@@ -125,8 +138,8 @@ def briefing_date(items, modified):
 
 def update_status(items):
     for b in items[:20]:
-        if m := re.match(r"(?:update )?status\s*:\s*(.+)", b.text, re.I):
-            return m[1][:80]
+        if re.match(r"((update )?status|updated)\s*:\s*\S", b.text, re.I):
+            return b.text
     return ""
 
 

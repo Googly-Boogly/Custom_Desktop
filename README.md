@@ -10,7 +10,7 @@ Built for Ubuntu 26.04, GNOME 50, Wayland. It uses only packages already on this
 | Part | State |
 |---|---|
 | Dashboard, parser, offline cache, launchers, settings and install tools | Built; tested with sample data |
-| Google sign-in and live refresh | Built; **not yet tried with a real account** |
+| Google sign-in and live refresh | Built; tried with a real account |
 | Launchers, rotating wallpapers, GNOME settings, login start | Built; installed with the commands below |
 | Encrypted backups | Plan only (`docs/BACKUPS.md`) |
 

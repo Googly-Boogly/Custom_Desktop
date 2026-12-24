@@ -34,7 +34,7 @@ def auth_url(client_id, redirect, state, challenge):
         "client_id": client_id, "redirect_uri": redirect, "response_type": "code",
         "scope": SCOPE, "access_type": "offline", "prompt": "consent",
         "trigger_onepick": "true", "allow_multiple": "true",
-        "mimetypes": ",".join(TEXT_MIMES), "state": state,
+        "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256"})
 
 

@@ -42,6 +42,24 @@ def test_plain_text_headings():
     assert s["next"][0].text == "a" and s["accomplishments"][0].text == "b"
 
 
+def test_iris_layout():
+    items = parse.blocks(
+        "Iris Morning Briefing\n\nMORNING BRIEFING — 2026-12-24  \nUpdated: 6:00 a.m. Central  \n"
+        "Weather: mild  \nPriorities  \n• Write: draft two pages  \n• Finish (not yet confirmed).  \n"
+        "Schedule: Work 9:00–11:00 a.m.; walk at 5 p.m. Tomorrow is open.\n\n"
+        "Source file check: all done in Some\\_Folder.")
+    s = parse.sections(items)
+    assert [b.text for b in s["priorities"]] == ["Write: draft two pages", "Finish (not yet confirmed)."]
+    assert [b.text for b in s["schedule"]] == ["Work 9:00–11:00 a.m.; walk at 5 p.m. Tomorrow is open."]
+    assert set(s) == {"priorities", "schedule"}
+    assert parse.update_status(items) == "Updated: 6:00 a.m. Central"
+
+
+def test_sentences_are_not_headings():
+    text = "Status: Pending. Confirmed accomplishments come later.\nI am done with the schedule today."
+    assert all(b.kind == "para" for b in parse.blocks(text))
+
+
 def test_invisible_characters_removed():
     assert parse.clean("a\u202eb\x1b[31m\u200bc") == "ab[31mc"
 

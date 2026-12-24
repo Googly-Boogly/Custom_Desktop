@@ -194,9 +194,9 @@ class Window(Adw.ApplicationWindow):
             if status := parse.update_status(items):
                 card.append(label(status, "meta"))
             for b in items:
-                if b.kind == "heading" and b.text.casefold() == config.TITLES[kind].casefold():
-                    continue
-                if b.kind == "para" and re.match(r"(date|(update )?status)\s*:.{0,80}$", b.text, re.I):
+                if b.text.casefold() == config.TITLES[kind].casefold() or b.text == status or (
+                        b.kind != "bullet" and re.fullmatch(
+                            r"date\s*:.{0,40}|(morning|evening|nightly) briefing\W+[\d/-]+", b.text, re.I)):
                     continue  # already shown above
                 card.append(label(block_text(b), "section" if b.kind == "heading" else "body",
                                   selectable=True, focusable=False))
