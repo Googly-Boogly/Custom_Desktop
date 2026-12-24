@@ -1,0 +1,18 @@
+window.iris { background: #080B12; color: #F0F4FF; }
+.iris headerbar { background: #080B12; color: #F0F4FF; box-shadow: none; }
+.clock { font-size: 44px; font-weight: 300; font-feature-settings: "tnum"; }
+.day { font-size: 17px; color: #B8C2DA; }
+.card { background: #151B29; color: #F0F4FF; border-radius: 14px; padding: 18px; box-shadow: none; }
+.morning { border-top: 2px solid #00E5FF; }
+.nightly { border-top: 2px solid #FF2E93; }
+.title { font-size: 19px; font-weight: 700; }
+.section { font-size: 15px; font-weight: 700; color: #00E5FF; }
+.nightly .section, .section.nightly-text { color: #FF2E93; }
+.meta { font-size: 13px; color: #B8C2DA; }
+.body { font-size: 15px; }
+.badge { font-size: 13px; font-weight: 700; border-radius: 8px; padding: 3px 9px; }
+.fresh { background: #0B3A44; color: #7DF3FF; }
+.warn { background: #4A1030; color: #FFC2DC; }
+.iris button { background: #222B40; color: #F0F4FF; }
+.iris button:hover { background: #2E3A56; }
+.iris button:focus-visible { outline: 2px solid #00E5FF; }
