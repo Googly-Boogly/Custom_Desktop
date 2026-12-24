@@ -1,4 +1,5 @@
 """Reversible GNOME settings and per-user installation. Everything previews by default."""
+import hashlib
 import json
 import re
 import shutil
@@ -27,7 +28,23 @@ def wallpaper_dir():
 
 
 def slideshow_path():
-    return wallpaper_dir() / "rotation.xml"
+    """The newest installed slideshow, or None."""
+    found = sorted(wallpaper_dir().glob("rotation*.xml"), key=lambda p: p.stat().st_mtime)
+    return found[-1] if found else None
+
+
+def point_at_slideshow(path):
+    """Update wallpaper settings that already use an Iris slideshow; leave any other alone."""
+    for schema in ("org.gnome.desktop.background", "org.gnome.desktop.screensaver"):
+        st = _settings(schema)
+        for key in ("picture-uri", "picture-uri-dark"):
+            if st.props.settings_schema.has_key(key) and _is_ours(st.get_string(key)):
+                st.set_string(key, path.as_uri())
+    Gio.Settings.sync()
+
+
+def _is_ours(uri):
+    return uri.startswith(wallpaper_dir().as_uri() + "/")
 
 
 def slideshow(paths):
@@ -49,7 +66,11 @@ def wallpaper_files(source):
                    if (m := WALLPAPER_NAME.fullmatch(f.name)))
     files = {wallpaper_dir() / f"{n}{f.suffix.lower()}": f for n, f in found}
     if files:
-        files[slideshow_path()] = slideshow(list(files))
+        # GNOME Shell caches a slideshow by filename, so changed content needs a new name.
+        images = b"".join(hashlib.sha256(f.read_bytes()).digest() for f in files.values())
+        text = slideshow(list(files))
+        tag = hashlib.sha256(text.encode() + images).hexdigest()[:10]
+        files[wallpaper_dir() / f"rotation-{tag}.xml"] = text
     return files
 
 
@@ -58,7 +79,7 @@ def wanted():
     s, b, i = (lambda v: GLib.Variant("s", v)), (lambda v: GLib.Variant("b", v)), \
         (lambda v: GLib.Variant("i", v))
     strv = lambda v: GLib.Variant("as", v)  # noqa: E731
-    wall = s(slideshow_path().as_uri())
+    wall = s((slideshow_path() or wallpaper_dir() / "rotation.xml").as_uri())
     dock, wm, bg = ("org.gnome.shell.extensions.dash-to-dock", "org.gnome.desktop.wm.preferences",
                     "org.gnome.desktop.background")
     items = [
@@ -70,7 +91,8 @@ def wanted():
         (bg, None, "picture-uri", wall), (bg, None, "picture-uri-dark", wall),
         (bg, None, "picture-options", s("zoom")), (bg, None, "primary-color", s("#080B12")),
         ("org.gnome.desktop.screensaver", None, "picture-uri", wall),
-        (dock, None, "dock-fixed", b(False)), (dock, None, "extend-height", b(False)),
+        # Always visible at full height, with windows stopping at its edge.
+        (dock, None, "dock-fixed", b(True)), (dock, None, "extend-height", b(True)),
         (dock, None, "dash-max-icon-size", i(36)),
         (dock, None, "transparency-mode", s("FIXED")),
         (dock, None, "background-opacity", GLib.Variant("d", 0.7)),
@@ -143,7 +165,7 @@ def apply(yes=False, say=print):
     if conflicts():
         say("Not applied because of the shortcut conflict.")
         return 1
-    if not slideshow_path().exists():
+    if not slideshow_path():
         say("Run 'iris install --yes' first, so the wallpaper exists.")
         return 1
     if backup_path().exists():
@@ -170,7 +192,9 @@ def rollback(yes=False, say=print):
         return 0
     for e in reversed(saved):
         st = _settings(e["schema"], e["path"])
-        if not st.get_value(e["key"]).equal(GLib.Variant.parse(None, e["new"], None, None)):
+        now = st.get_value(e["key"])
+        if not (now.equal(GLib.Variant.parse(None, e["new"], None, None))
+                or now.get_type_string() == "s" and _is_ours(now.get_string())):
             say(f"keep     {e['schema']} {e['key']} (you changed it since)")
             continue
         say(f"restore  {e['schema']} {e['key']}  ->  {e['old'] or '(default)'}")
@@ -217,7 +241,8 @@ def autostart_path():
 
 def install(yes=False, autostart=False, say=print):
     files = install_files(autostart)
-    if slideshow_path() not in files and not slideshow_path().exists():
+    show = next((d for d in files if d.suffix == ".xml"), None)
+    if not show and not slideshow_path():
         say("No wallpapers found: put cyberpunk1.jpg, cyberpunk2.jpg and so on, on the Desktop.")
         return 1
     manifest = config.state_dir() / "installed.json"
@@ -226,8 +251,13 @@ def install(yes=False, autostart=False, say=print):
     if clash:
         say("Not overwriting files Iris did not install: " + ", ".join(clash))
         return 1
+    # Wallpapers installed earlier whose source image is gone.
+    stale = [Path(p) for p in known if Path(p).parent == wallpaper_dir() and Path(p) not in files
+             ] if show else []
     for dest in files:
         say(f"write  {dest}")
+    for f in stale:
+        say(f"remove {f}")
     if not yes:
         say("Dry run: nothing was written. Add --yes to install.")
         return 0
@@ -238,6 +268,12 @@ def install(yes=False, autostart=False, say=print):
             shutil.copyfile(src, dest)
         else:
             dest.write_text(src, "utf-8")
+    if show:
+        point_at_slideshow(show)
+    for f in stale:
+        f.unlink(missing_ok=True)
+    config.write_private(manifest, json.dumps(
+        sorted((known | {str(d) for d in files}) - {str(f) for f in stale}), indent=2))
     say("Installed for your user only.")
     return 0
 

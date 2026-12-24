@@ -231,9 +231,12 @@ def test_settings_apply_and_rollback(tmp_path):
     assert desktop.apply(say=quiet) == 0 and iface.get_string("accent-color") == "orange"
     assert desktop.apply(yes=True, say=quiet) == 1  # no wallpaper installed yet
     desktop.wallpaper_dir().mkdir(parents=True)
-    desktop.slideshow_path().touch()
+    (desktop.wallpaper_dir() / "rotation-old.xml").touch()
     assert desktop.apply(yes=True, say=quiet) == 0
     assert iface.get_string("accent-color") == "teal"
+    desktop.point_at_slideshow(desktop.wallpaper_dir() / "rotation-new.xml")
+    background = Gio.Settings.new("org.gnome.desktop.background")
+    assert background.get_string("picture-uri-dark").endswith("/iris/rotation-new.xml")
     assert desktop.uninstall(yes=True, say=quiet) == 1  # rollback has to come first
     assert desktop.rollback(yes=True, say=quiet) == 0
     assert [(s, k, old.print_(True)) for s, _, k, old, _ in desktop.changes() if old] == before
@@ -249,6 +252,12 @@ def test_install_is_reversible(tmp_path, monkeypatch):
     show = ElementTree.parse(desktop.slideshow_path())
     assert [Path(e.text).name for e in show.iter("file")] == ["1.jpeg", "2.webp", "10.png"]
     assert all(Path(e.text).exists() for e in show.iter("file"))
+    first = desktop.slideshow_path()
+    (tmp_path / "cyberpunk1.jpeg").unlink()
+    assert desktop.install(True, True, quiet) == 0
+    assert {p.name for p in desktop.wallpaper_dir().iterdir()} == {
+        "2.webp", "10.png", desktop.slideshow_path().name}
+    assert desktop.slideshow_path() != first  # a reused name would keep the old pictures
     assert desktop.uninstall(True, quiet) == 0
     assert not [p for p in config.data_home().rglob("*") if p.is_file()]
     assert not desktop.autostart_path().exists()
